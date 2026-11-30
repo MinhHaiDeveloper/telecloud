@@ -44,7 +44,8 @@ function settledRect(el) {
   return rect;
 }
 
-const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// Windows' own setting, or Settings > Appearance > Reduce motion: the cover then appears and leaves without flying or tilting
+const reducedMotion = () => motionOff();
 
 /**
  * Fly a copy of the big cover between its own box and a small artwork elsewhere on screen.
@@ -179,7 +180,7 @@ function useCoverTilt(rootRef, active, strength) {
  * Full-window "now playing". Big artwork in the middle; the Lyrics / Queue buttons open a
  * side panel (50/50). With no panel open, the art is centred with details about the track.
  */
-const NowPlayingFullscreen = ({ currentFile, currentTime, playing = true, onSeek, signal, queueFiles = [], onPlayQueued, onMoveQueued, onRemoveQueued, initialPanel, origin = 'player', closeRequested, onClosingStart, onClose }) => {
+const NowPlayingFullscreen = ({ currentFile, playing = true, onSeek, signal, queueFiles = [], onPlayQueued, onMoveQueued, onRemoveQueued, initialPanel, origin = 'player', closeRequested, onClosingStart, onClose }) => {
   const hasLyrics = !!parseLyrics(currentFile?.metadata?.lyrics).lines.length;
   const [panel, setPanel] = useState(initialPanel !== undefined ? initialPanel : (hasLyrics ? 'lyrics' : null));
   const [phase, setPhase] = useState('entering'); // entering → open → leaving
@@ -349,7 +350,7 @@ const NowPlayingFullscreen = ({ currentFile, currentTime, playing = true, onSeek
         <div className="np-panel np-fade">
           <div className="np-panel-inner">
             {panel === 'lyrics' && (hasLyrics
-              ? <><LyricsView lyrics={m.lyrics} currentTime={currentTime} playing={playing} onSeek={onSeek} className="np-lyrics" scrollMs={look.lyricSpeed} /><LyricsNote file={currentFile} /></>
+              ? <><LyricsView lyrics={m.lyrics} playing={playing} onSeek={onSeek} className="np-lyrics" scrollMs={look.lyricSpeed} /><LyricsNote file={currentFile} /></>
               : (
                 <div className="np-empty">
                   <Icon name="lyrics" />

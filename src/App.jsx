@@ -46,6 +46,7 @@ import pkg from '../package.json';
 import CoverDialog from './components/CoverDialog';
 import { useUpdateStatus } from './components/UpdateStatus';
 import { ipcOn, ipcOff } from './utils/ipc';
+import { playClock, usePlayTime } from './utils/playClock';
 import { t, useLanguage, Relabel } from './i18n';
 
 // localStorage can throw (private mode, blocked storage); UI prefs are optional
@@ -78,7 +79,10 @@ function App() {
   const [currentFile, setCurrentFile] = useState(null);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
+  // The position is not App state: a report (about 4 a second) would draw the whole window again. The seek bar
+  // and the lyrics follow utils/playClock themselves; what App does with the time listens to it below.
+  const setCurrentTime = playClock.set;
+  const playTime5 = usePlayTime(5); // Windows' media controls are told the position every 5 s
 
   const [devices, setDevices] = useState([]);
   // the output chosen last time, from the first moment: a track played before the device list arrives goes there too
@@ -375,13 +379,17 @@ function App() {
       playing, position,
     }).catch(() => {});
   };
-  useEffect(() => { sendDiscord(currentFile, isPlaying, currentTime); }, [currentFile?.path, currentFile?.metadata?.title, currentFile?.metadata?.artist, currentFile?.metadata?.album, isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
+  useEffect(() => { sendDiscord(currentFile, isPlaying, playClock.get()); }, [currentFile?.path, currentFile?.metadata?.title, currentFile?.metadata?.artist, currentFile?.metadata?.album, isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
+  // what the time listeners below need from this render
+  const nowRef = useRef({});
+  nowRef.current = { currentFile, isPlaying };
+  useEffect(() => playClock.subscribe((time) => {
+    const { currentFile: f, isPlaying: playing } = nowRef.current;
     const d = discordSent.current;
-    if (!currentFile || d.path !== currentFile.path) return;
+    if (!f || d.path !== f.path) return;
     const expected = d.pos + (d.playing ? (performance.now() - d.at) / 1000 : 0);
-    if (Math.abs(currentTime - expected) > 2.5) sendDiscord(currentFile, isPlaying, currentTime);
-  }, [currentTime]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (Math.abs(time - expected) > 2.5) sendDiscord(f, playing, time);
+  }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Album covers: the dialog, and a cover found online for the playing album (shown before it is saved)
   const [coverFiles, setCoverFiles] = useState(null);
@@ -444,7 +452,9 @@ function App() {
       title: m.title || r.file.name, artist: m.artist, album: m.album, quality: qualityOf(r.file).tier,
     }).catch(() => {});
   };
-  useEffect(() => {
+  // counted on every position report, and when the track or play/pause changes
+  const listenStep = (currentTime) => {
+    const { currentFile, isPlaying } = nowRef.current;
     const r = listenRef.current;
     const path = currentFile?.path || null;
     if (path !== r.path) {
@@ -462,7 +472,11 @@ function App() {
     }
     r.last = currentTime;
     r.file = currentFile;
-  }, [currentTime, currentFile, isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
+  const listenStepRef = useRef(listenStep);
+  listenStepRef.current = listenStep;
+  useEffect(() => { listenStep(playClock.get()); }, [currentFile, isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => playClock.subscribe((time) => listenStepRef.current(time)), []);
   useEffect(() => {
     const onUnload = () => flushListen();
     window.addEventListener('beforeunload', onUnload);
@@ -990,11 +1004,14 @@ function App() {
     return () => clearInterval(id);
   }, [sleep?.kind, sleep?.endsAt]); // eslint-disable-line react-hooks/exhaustive-deps
   // at the end of a track: fade over its last 10 seconds
-  useEffect(() => {
+  const sleepEndRef = useRef(null);
+  sleepEndRef.current = (currentTime) => {
     if (!sleepStopsAfterThis || !isPlaying) return;
     const dur = currentFile?.metadata?.duration || 0;
     if (dur > 0 && dur - currentTime <= SLEEP_FADE && dur - currentTime > 0.2) startSleepFade(dur - currentTime, true);
-  }, [sleepStopsAfterThis, currentTime, isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
+  useEffect(() => { sleepEndRef.current(playClock.get()); }, [sleepStopsAfterThis, isPlaying]);
+  useEffect(() => playClock.subscribe((time) => sleepEndRef.current(time)), []);
   const isPlayingRef = useRef(false);
   isPlayingRef.current = isPlaying;
   const sleepLabel = !sleep ? null
@@ -1026,7 +1043,7 @@ function App() {
   const handlePrev = () => {
     if (!playQueue.length) return;
     // Like most players: first press restarts the track, a quick second press goes back
-    if (currentTime > 3) { handleSeek(0); return; }
+    if (playClock.get() > 3) { handleSeek(0); return; }
     let idx = currentIndex - 1;
     if (idx < 0) idx = loopMode === 'all' ? playQueue.length - 1 : 0;
     playMusic(playQueue[idx], idx, playQueue, { keepQueue: true });
@@ -1209,11 +1226,11 @@ function App() {
   keyActionsRef.current = {
     playPause: handleTogglePlay,
     next: handleNext,
-    previous: () => { if (currentTime > 3) handleSeek(0); else handlePrev(); },
+    previous: () => { if (playClock.get() > 3) handleSeek(0); else handlePrev(); },
     volumeUp: () => (selectedDevice !== '-1' ? showToast(t('Volume stays at 100% in exclusive mode (bit-perfect). Use Mute or your DAC.'), 'info') : handleVolumeChange(volume + 5)),
     volumeDown: () => (selectedDevice !== '-1' ? showToast(t('Volume stays at 100% in exclusive mode (bit-perfect). Use Mute or your DAC.'), 'info') : handleVolumeChange(volume - 5)),
-    seekForward: () => currentFile && handleSeek(currentTime + 5),
-    seekBackward: () => currentFile && handleSeek(currentTime - 5),
+    seekForward: () => currentFile && handleSeek(playClock.get() + 5),
+    seekBackward: () => currentFile && handleSeek(playClock.get() - 5),
     toggleMute: handleToggleMute,
     togglePanel: () => setRightHidden(h => !h),
   };
@@ -1538,9 +1555,11 @@ function App() {
   // Settings > Remote can keep the computer awake while music plays
   useEffect(() => { window.ipcRenderer.invoke('power:playing', !!isPlaying).catch(() => {}); }, [isPlaying]);
   remoteOnRef.current = remoteOn;
-  useEffect(() => {
+  // the Remote is told what changed after each render, and the position when it drifts from what it worked out
+  const sendRemote = () => {
     const s = remoteSnapRef.current;
     if (!s) return;
+    const currentTime = playClock.get();
     const key = JSON.stringify(s);
     const r = remoteSent.current;
     const expected = r.pos + (s.playing ? (performance.now() - r.at) / 1000 : 0);
@@ -1549,17 +1568,19 @@ function App() {
     r.pos = currentTime;
     r.at = performance.now();
     window.ipcRenderer.invoke('remote:state', { ...s, position: currentTime }).catch(() => {});
-  });
+  };
+  useEffect(sendRemote);
+  useEffect(() => playClock.subscribe(() => sendRemote()), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Windows media controls (flyout, lock screen), media keys and the taskbar buttons
   useEffect(() => {
     const f = currentLive;
     window.ipcRenderer.invoke('media:state', f ? {
       path: f.path, title: f.metadata?.title || f.name, artist: f.metadata?.artist || '', album: f.metadata?.album || '',
-      playing: isPlaying, duration: f.metadata?.duration || 0, position: currentTime,
+      playing: isPlaying, duration: f.metadata?.duration || 0, position: playClock.get(),
       hasNext: followingIndex(currentIndex) >= 0, hasPrev: true, art: remoteArt,
     } : null).catch(() => {});
-  }, [currentLive?.path, currentLive?.metadata?.title, currentLive?.metadata?.artist, isPlaying, Math.floor(currentTime / 5), playQueue.length, currentIndex, loopMode, remoteArt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentLive?.path, currentLive?.metadata?.title, currentLive?.metadata?.artist, isPlaying, playTime5, playQueue.length, currentIndex, loopMode, remoteArt]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = (e, c) => mediaCmdRef.current?.(c);
     ipcOn(window.ipcRenderer, 'media:command', on);
@@ -1579,11 +1600,14 @@ function App() {
   const floatText = currentLive ? (currentLive.metadata?.lyrics || (lyricsFound?.path === currentLive.path ? lyricsFound.lyrics : '') || '') : '';
   useEffect(() => {
     if (!floatLyrics.open) return;
-    window.ipcRenderer.invoke('lyrics-float:state', { lyrics: floatText, title: currentLive?.metadata?.title || currentLive?.name || '', artist: currentLive?.metadata?.artist || '', time: currentTime, playing: isPlaying }).catch(() => {});
+    window.ipcRenderer.invoke('lyrics-float:state', { lyrics: floatText, title: currentLive?.metadata?.title || currentLive?.name || '', artist: currentLive?.metadata?.artist || '', time: playClock.get(), playing: isPlaying }).catch(() => {});
   }, [floatLyrics.open, currentLive?.path, floatText]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (floatLyrics.open) window.ipcRenderer.invoke('lyrics-float:state', { time: currentTime, playing: isPlaying }).catch(() => {});
-  }, [floatLyrics.open, currentTime, isPlaying]);
+    if (!floatLyrics.open) return undefined;
+    const send = (time) => window.ipcRenderer.invoke('lyrics-float:state', { time, playing: isPlaying }).catch(() => {});
+    send(playClock.get());
+    return playClock.subscribe(send);
+  }, [floatLyrics.open, isPlaying]);
 
   // Music opened from Windows (Open with, or a double-click when TeleCloud is the default player): it plays
   // straight away and Now Playing opens. Several files at once become the queue.
@@ -2068,7 +2092,6 @@ function App() {
 
       <RightPanel
         currentFile={lyricsLive}
-        currentTime={currentTime}
         playing={isPlaying}
         floatOpen={floatLyrics.open}
         onFloatLyrics={() => window.ipcRenderer.invoke('lyrics-float:toggle')}
@@ -2091,8 +2114,7 @@ function App() {
       {nowPlaying && currentFile && (
         <NowPlayingFullscreen
           currentFile={lyricsLive}
-          currentTime={currentTime}
-          playing={isPlaying}
+            playing={isPlaying}
           onSeek={handleSeek}
           signal={signal}
         stream={stream && currentLive && stream.path === currentLive.path ? stream : null}
@@ -2115,7 +2137,6 @@ function App() {
         onSetSleep={setSleep}
         currentFile={currentLive}
         isPlaying={isPlaying}
-        currentTime={currentTime}
         onSeek={handleSeek}
         onTogglePlay={handleTogglePlay}
         onNext={handleNext}

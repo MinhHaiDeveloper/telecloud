@@ -1198,6 +1198,8 @@ h4.whats-new-older { margin-top: 18px; }
 .crumbs button.on { color: var(--text); font-weight: 700; }
 .crumbs .ico, .crumbs svg { width: 13px; height: 13px; transform: rotate(-90deg); opacity: .6; }
 .folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-bottom: 26px; }
+/* like the albums: tiles off screen are not laid out or painted, and their covers load only as they come near */
+.folder-grid > .folder-tile { content-visibility: auto; contain-intrinsic-size: auto 70px; }
 .folder-tile { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); color: var(--text); text-align: left; cursor: pointer; min-width: 0; transition: background .15s, border-color .15s; }
 .folder-tile:hover { background: var(--surface-2); border-color: var(--border-2, var(--border)); }
 .folder-art { width: 48px; height: 48px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; background: var(--surface-2); color: var(--accent); overflow: hidden; }
@@ -1283,6 +1285,11 @@ h4.whats-new-older { margin-top: 18px; }
 .wle-w { transition: color .12s; }
 .wle-w.past { color: var(--text); }
 .wle-w.now { color: var(--accent); }
+/* Light themes: their greys sit close to the text colour and the accent is about as dark, so the running word
+   was hard to pick out. There it is a chip in the accent, and the words still to come fade a little more. */
+:is([data-theme="light"], [data-theme="matcha"], [data-theme="sakura"]) .wle-line.now .wle-text { color: color-mix(in srgb, var(--text-3) 72%, var(--surface-2)); }
+:is([data-theme="light"], [data-theme="matcha"], [data-theme="sakura"]) .wle-w.past { color: var(--text); }
+:is([data-theme="light"], [data-theme="matcha"], [data-theme="sakura"]) .wle-w.now { color: var(--on-accent); background: var(--accent); border-radius: 4px; box-shadow: 0 0 0 2px var(--accent); }
 .wle-plain { color: var(--text-3); }
 .wle-detail { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
 .wle-dhead { display: flex; align-items: baseline; gap: 12px; min-width: 0; }

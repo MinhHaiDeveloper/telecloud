@@ -375,7 +375,11 @@ const WordLyricsEditor = ({ text, onEdit, onEditText, file, isThis, isPlaying, p
             <span className="mono wle-t">{fmtTime(l.time)}</span>
             <span className="wle-text">
               {l.words?.length
-                ? l.words.map((w, k) => <span key={k} className={`wle-w ${i === playing.line && k === playing.word ? 'now' : ''} ${i === playing.line && k < playing.word ? 'past' : ''}`}>{w.text}</span>)
+                ? l.words.map((w, k) => {
+                  // the space after a word stays outside it, so the running word's highlight fits the word
+                  const word = w.text.trimEnd();
+                  return <React.Fragment key={k}><span className={`wle-w ${i === playing.line && k === playing.word ? 'now' : ''} ${i === playing.line && k < playing.word ? 'past' : ''}`}>{word}</span>{w.text.slice(word.length)}</React.Fragment>;
+                })
                 : <span className="wle-plain">{l.text || '…'}</span>}
             </span>
             {!l.words?.length && l.text.trim() && <span className={`badge mono ${unsure.has(l.time) ? 'b-cached' : 'b-local'}`}>{unsure.has(l.time) ? t('Check') : t('Line only')}</span>}

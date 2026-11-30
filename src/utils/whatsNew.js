@@ -2,6 +2,16 @@
 // Add an entry here for every release; keep it short and written for people using the app.
 export const RELEASES = [
   {
+    version: '1.1.0-beta.19',
+    items: [
+      `TeleCloud uses less of the processor while a track plays: only the seek bar and the line being sung redraw, not the whole window.`,
+      `Folders: going back up returns to where you had scrolled, and folder covers load as they come into view.`,
+      `The VU meters open with a shorter busy cursor, and a quick Alt+Tab no longer restarts them.`,
+      `In the word-by-word editor on a light theme, the word being sung is easy to read.`,
+      `Reduce motion now also stops the smooth scrolling of the lyrics and in Settings.`,
+    ],
+  },
+  {
     version: '1.1.0-beta.18',
     items: [
       `Keep offline, in an album's or a playlist's menu: its cloud tracks download now and stay in the cache, also when the cache is full or you clear it. Settings > TeleCloud Sync lists what is kept and how much of it is here.`,

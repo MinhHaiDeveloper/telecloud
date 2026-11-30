@@ -106,7 +106,7 @@ const SettingsView = ({
       const el = find();
       if (!el) { if (performance.now() - t0 < 3000) timer = setTimeout(go, 50); else jumpTo.current = null; return; }
       jumpTo.current = null;
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.scrollIntoView({ block: 'center', behavior: document.documentElement.classList.contains('reduce-motion') ? 'auto' : 'smooth' });
       el.classList.remove('set-flash'); void el.offsetWidth; el.classList.add('set-flash');
       done = setTimeout(() => el.classList.remove('set-flash'), 2200);
     };

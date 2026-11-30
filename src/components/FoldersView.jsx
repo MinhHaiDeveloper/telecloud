@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import SongList from './SongList';
 import Cover from './Cover';
 import Icon from './Icon';
@@ -14,6 +14,9 @@ const base = (p) => sep(p).split('\\').pop() || p;
 const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 const remember = (v) => { try { if (v) sessionStorage.setItem('folders:at', v); else sessionStorage.removeItem('folders:at'); } catch { /* fine */ } };
 const recalled = () => { try { return sessionStorage.getItem('folders:at'); } catch { return null; } };
+// how far down each folder was scrolled ('' is the list of music folders), for as long as the app is open
+const scrolls = new Map();
+const viewEl = () => document.querySelector('.view');
 
 const FoldersView = ({ musicFiles, roots = [], ...songListProps }) => {
   const rootList = useMemo(() => roots.map(sep).filter(Boolean), [roots]);
@@ -21,7 +24,24 @@ const FoldersView = ({ musicFiles, roots = [], ...songListProps }) => {
   // one music folder: start inside it
   const [at, setAt] = useState(() => recalled() || (rootList.length === 1 ? rootList[0] : null));
   useEffect(() => { if (!at && rootList.length === 1) setAt(rootList[0]); }, [rootList, at]);
-  const go = (p) => { setAt(p); remember(p); document.querySelector('.view')?.scrollTo?.(0, 0); };
+  const go = (p) => { setAt(p); remember(p); };
+  // Going into a folder starts at its top. Going back up (Up, a crumb, Music folders) or coming back to
+  // Folders returns to where that folder was scrolled, so a long list need not be scrolled down again.
+  const prev = useRef(undefined);
+  useLayoutEffect(() => {
+    const from = prev.current;
+    prev.current = at;
+    const deeper = from !== undefined && at && (!from || low(at).startsWith(`${low(from)}\\`));
+    viewEl()?.scrollTo?.(0, deeper ? 0 : scrolls.get(low(at || '')) ?? 0);
+  }, [at]);
+  useEffect(() => {
+    const view = viewEl();
+    if (!view) return undefined;
+    const key = low(at || '');
+    const save = () => scrolls.set(key, view.scrollTop);
+    view.addEventListener('scroll', save, { passive: true });
+    return () => view.removeEventListener('scroll', save);
+  }, [at]);
 
   const root = at ? rootList.find(r => low(at) === low(r) || low(at).startsWith(`${low(r)}\\`)) : null;
   // what is directly in this folder: its sub-folders (with everything under them) and its own tracks

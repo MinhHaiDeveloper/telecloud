@@ -140,8 +140,14 @@ const VuMeters = ({ active = true, label }) => {
       wake();
     };
     const onState = (e, st) => setWhy(st?.running ? null : st?.why || null);
-    // only while the window can be seen: a minimised TeleCloud reads nothing
-    const vis = () => ipc.invoke('levels:live', document.visibilityState === 'visible').catch(() => {});
+    // only while the window can be seen: a minimised TeleCloud reads nothing. Hidden for a moment (Alt+Tab, another
+    // window over it) it keeps reading for 10 s, so coming back starts no new decoder (and no busy cursor)
+    let offTimer = 0;
+    const vis = () => {
+      clearTimeout(offTimer);
+      if (document.visibilityState === 'visible') ipc.invoke('levels:live', true).catch(() => {});
+      else offTimer = setTimeout(() => ipc.invoke('levels:live', false).catch(() => {}), 10000);
+    };
     ipcOn(ipc, 'levels:frame', onFrame);
     ipcOn(ipc, 'levels:state', onState);
     document.addEventListener('visibilitychange', vis);
@@ -151,6 +157,7 @@ const VuMeters = ({ active = true, label }) => {
       ipcOff(ipc, 'levels:frame', onFrame);
       ipcOff(ipc, 'levels:state', onState);
       document.removeEventListener('visibilitychange', vis);
+      clearTimeout(offTimer);
       ipc.invoke('levels:live', false).catch(() => {});
       cancelAnimationFrame(s.raf);
       s.raf = 0;

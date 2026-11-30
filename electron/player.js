@@ -32,6 +32,7 @@ let currentEntryId = null;      // mpv playlist entry of the track we asked to p
 let nextEntryId = null;         // entry queued for gapless continuation
 let nextPath = null;
 let lastTimeSent = -1;
+let lastTimePos = 0; // where mpv last said the music is, for the live views that open later
 let lastTimeAt = 0;
 
 let lastOutLogged = '';
@@ -460,6 +461,7 @@ function handleMessage(msg) {
         devicesMayHaveChanged();
       } else if (msg.name === 'time-pos' && typeof msg.data === 'number') {
         maybeCrossfade(msg.data);
+        lastTimePos = msg.data;
         if (spectrumF.wanted || metersF.wanted) liveFollow(msg.data);
         if (!meterTimer && appliedChain?.meter) watchMeter();
         // ~4 updates per second is plenty for the seek bar and synced lyrics
@@ -900,7 +902,9 @@ function follower(analyser, channel) {
   ipcMain.handle(`${channel}:live`, (event, on) => {
     f.wanted = !!on;
     if (!f.wanted) analyser.stop();
-    else f.follow(f.pos);
+    // from where the music is now: the position seen when the view was last open would start a decoder that the
+    // next report finds seconds off and starts again, and each start shows Windows' busy cursor for a few seconds
+    else f.follow(native ? native.pos : lastTimePos);
     return f.wanted;
   });
   return f;

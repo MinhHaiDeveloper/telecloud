@@ -290,6 +290,8 @@ What the arrows carry, in short:
 
 `App.jsx` holds the shared state: library, playback, queue, navigation. Views get what they need as props or through the `SongActions` context in `components/songActions.js`.
 
+The play position is the exception: it is not App state. `utils/playClock.js` holds it (the player reports it about 4 times a second), and only what shows it subscribes with `usePlayTime()`: the seek bar and time (`SeekBar` in `PlayerBar.jsx`) and the lyrics (`LyricsView`, which redraws only the line being sung). App's own uses (counting listens, Discord, the Remote, Windows media controls, floating lyrics, the end-of-track sleep timer) listen with `playClock.subscribe()`. A report used to redraw the whole window; now it redraws those few parts.
+
 | File | Responsibility |
 |---|---|
 | `utils/albums.js` | Which tracks form an album and who owns it. Every page uses it |
@@ -298,6 +300,7 @@ What the arrows carry, in short:
 | `utils/appearance.js` | Full-screen look, saved in `localStorage` |
 | `utils/whatsNew.js` | Release notes shown in the app |
 | `utils/lyrics.js` | Reading lyrics: plain, LRC, Enhanced LRC (a time per word) and TTML into one line format |
+| `utils/playClock.js` | The play position outside React state: `playClock.get/set/subscribe`, `usePlayTime(step)` |
 | `utils/liquid.js` | The liquid cover change and the fluid backdrop: WebGL shaders, pooled canvases, one clock per change |
 | `utils/smartPlaylist.js` | Smart playlist rules, worked out from the library each time |
 | `hooks/useSound.js` | Settings > Sound in the page, sent to `soundChain.js` |

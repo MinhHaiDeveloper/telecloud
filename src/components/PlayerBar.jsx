@@ -9,6 +9,7 @@ import SignalPathSteps from './SignalPathSteps';
 import QueueList from './QueueList';
 import { formatTime, mqaOf } from '../utils/audio';
 import { t } from '../i18n';
+import { usePlayTime } from '../utils/playClock';
 
 // Closes a popover when clicking anywhere outside `ref`
 const useOutside = (open, ref, onClose) => {
@@ -20,22 +21,10 @@ const useOutside = (open, ref, onClose) => {
   }, [open, ref, onClose]);
 };
 
-const PlayerBar = ({
-  currentFile, isPlaying, currentTime, onSeek, onTogglePlay, onNext, onPrev, sleepLabel, onSetSleep, waveFile, waveOn,
-  volume, onVolumeChange, muted, onToggleMute, selectedDevice,
-  loopMode, onToggleLoop, isShuffle, onToggleShuffle,
-  isQueueOpen, onToggleQueue, queueFiles = [], onClearQueue, onRemoveFromQueue, onSaveQueueAsPlaylist, onPlayQueued, onMoveQueued,
-  onToggleFavorite, isFavorite, eqEnabled, setEqEnabled, onOpenEq, signal, onOpenNowPlaying, stream,
-}) => {
-  const [signalOpen, setSignalOpen] = useState(false);
-  const [favPop, setFavPop] = useState(0);
-  const rightRef = useRef(null);
-  const exclusive = selectedDevice && selectedDevice !== '-1';
-
-  useOutside(signalOpen, rightRef, () => setSignalOpen(false));
-  useOutside(isQueueOpen, rightRef, () => isQueueOpen && onToggleQueue());
-
-  const duration = currentFile?.metadata?.duration || 0;
+// The time and the seek bar: the only part of the player bar that follows the position, so a position report
+// redraws this and not the rest of the bar.
+const SeekBar = ({ file, duration, isPlaying, onSeek, waveFile, waveOn, buffer }) => {
+  const currentTime = usePlayTime();
   const pct = duration ? Math.min(100, (currentTime / duration) * 100) : 0;
   const peaks = useWaveform(waveFile, !!waveOn);
 
@@ -64,6 +53,46 @@ const PlayerBar = ({
     tick();
     return () => clearTimeout(timer);
   }, [isPlaying, duration]);
+
+  return (
+    <div className="p-seek">
+      <span className="mono">{formatTime(currentTime)}</span>
+      <div className={`seek-wrap ${peaks ? 'has-wave' : ''}`} style={{ '--pct': `${pct}%` }}>
+        {waveOn && <WaveSeek peaks={peaks} />}
+        <input
+          ref={seekRef}
+          type="range" className={`range ${buffer ? 'buffered' : ''}`} min="0" max={duration || 100} step="any"
+          value={Math.min(currentTime || 0, duration || 100)}
+          style={{ '--pct': `${pct}%`, ...(buffer ? { '--buffer': buffer } : {}) }}
+          onPointerDown={() => { seeking.current = true; }}
+          onPointerUp={() => { seeking.current = false; }}
+          onPointerCancel={() => { seeking.current = false; }}
+          onChange={(e) => { e.target.parentElement?.style.setProperty('--pct', `${(parseFloat(e.target.value) / (duration || 1)) * 100}%`); if (onSeek) onSeek(Math.floor(parseFloat(e.target.value) * 10) / 10); }}
+          disabled={!file}
+          aria-label={t('Seek')}
+        />
+      </div>
+      <span className="mono">{formatTime(duration)}</span>
+    </div>
+  );
+};
+
+const PlayerBar = ({
+  currentFile, isPlaying, onSeek, onTogglePlay, onNext, onPrev, sleepLabel, onSetSleep, waveFile, waveOn,
+  volume, onVolumeChange, muted, onToggleMute, selectedDevice,
+  loopMode, onToggleLoop, isShuffle, onToggleShuffle,
+  isQueueOpen, onToggleQueue, queueFiles = [], onClearQueue, onRemoveFromQueue, onSaveQueueAsPlaylist, onPlayQueued, onMoveQueued,
+  onToggleFavorite, isFavorite, eqEnabled, setEqEnabled, onOpenEq, signal, onOpenNowPlaying, stream,
+}) => {
+  const [signalOpen, setSignalOpen] = useState(false);
+  const [favPop, setFavPop] = useState(0);
+  const rightRef = useRef(null);
+  const exclusive = selectedDevice && selectedDevice !== '-1';
+
+  useOutside(signalOpen, rightRef, () => setSignalOpen(false));
+  useOutside(isQueueOpen, rightRef, () => isQueueOpen && onToggleQueue());
+
+  const duration = currentFile?.metadata?.duration || 0;
   // TeleCloud stream: what is already downloaded, drawn behind the played part
   const buffer = stream && !stream.complete && stream.ranges?.length
     ? `linear-gradient(to right, ${stream.ranges.map(([a, b]) => `transparent ${a * 100}%, var(--buffered) ${a * 100}% ${b * 100}%, transparent ${b * 100}%`).join(', ')})`
@@ -103,25 +132,7 @@ const PlayerBar = ({
             <Icon name="repeat" />{loopMode === 'one' && <span className="one">1</span>}
           </button>
         </div>
-        <div className="p-seek">
-          <span className="mono">{formatTime(currentTime)}</span>
-          <div className={`seek-wrap ${peaks ? 'has-wave' : ''}`} style={{ '--pct': `${pct}%` }}>
-            {waveOn && <WaveSeek peaks={peaks} />}
-            <input
-              ref={seekRef}
-              type="range" className={`range ${buffer ? 'buffered' : ''}`} min="0" max={duration || 100} step="any"
-              value={Math.min(currentTime || 0, duration || 100)}
-              style={{ '--pct': `${pct}%`, ...(buffer ? { '--buffer': buffer } : {}) }}
-              onPointerDown={() => { seeking.current = true; }}
-              onPointerUp={() => { seeking.current = false; }}
-              onPointerCancel={() => { seeking.current = false; }}
-              onChange={(e) => { e.target.parentElement?.style.setProperty('--pct', `${(parseFloat(e.target.value) / (duration || 1)) * 100}%`); if (onSeek) onSeek(Math.floor(parseFloat(e.target.value) * 10) / 10); }}
-              disabled={!currentFile}
-              aria-label={t('Seek')}
-            />
-          </div>
-          <span className="mono">{formatTime(duration)}</span>
-        </div>
+        <SeekBar file={currentFile} duration={duration} isPlaying={isPlaying} onSeek={onSeek} waveFile={waveFile} waveOn={waveOn} buffer={buffer} />
       </div>
 
       <div className="p-right" ref={rightRef}>

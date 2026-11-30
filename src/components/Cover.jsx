@@ -19,7 +19,7 @@ const Cover = ({ file, src, className = '', style, alt = '', children }) => {
   return (
     <div className={`cover ${className}`} style={style}>
       {url && !failed ? (
-        <img src={url} alt={alt} loading="lazy" draggable={false} onError={() => setFailed(true)} />
+        <img src={url} alt={alt} loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />
       ) : (
         <div className="cover-fallback"><Icon name="music" /></div>
       )}

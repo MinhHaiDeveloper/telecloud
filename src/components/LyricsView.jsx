@@ -2,6 +2,8 @@ import React, { useMemo, useEffect, useRef } from 'react';
 
 import { parseLyrics, wordEnd } from '../utils/lyrics';
 import { t } from '../i18n';
+import { usePlayTime } from '../utils/playClock';
+import { motionOff } from '../utils/liquid';
 
 // LRC, Enhanced LRC (a time per word) and TTML are read in utils/lyrics.js
 export { parseLyrics };
@@ -62,7 +64,27 @@ export const WordLine = ({ line, nextTime, currentTime, playing = true, classNam
  * Lyrics list that keeps the active line centred inside its own scroll container
  * (never scrolls the page around it). Clicking a synced line seeks to it.
  */
-const LyricsView = ({ lyrics, currentTime, onSeek, className = 'lyrics-scroll', scrollMs, playing = true }) => {
+// One line of the list. Memoised: a position report redraws only the line being sung (its words move with the
+// time), and the rest only when the line being sung changes.
+const LyricLine = React.memo(({ line, idx, active, past, synced, onSeek, nextTime, time, playing, onPick }) => (
+  <div
+    data-index={idx}
+    className={`lyric ${line.words ? 'has-words' : ''} ${active ? 'active' : ''} ${past ? 'past' : ''}`}
+    style={synced && onSeek ? { cursor: 'pointer' } : undefined}
+    onClick={synced && onSeek ? () => { onPick(); onSeek(Math.floor(line.time)); } : undefined}
+  >
+    {active && line.words
+      ? <WordLine line={line} nextTime={nextTime} currentTime={time} playing={playing} />
+      : line.text}
+  </div>
+));
+
+/**
+ * `currentTime` given: shown at that time (the Appearance preview). Left out: follows what plays.
+ */
+const LyricsView = ({ lyrics, currentTime: given, onSeek, className = 'lyrics-scroll', scrollMs, playing = true }) => {
+  const live = usePlayTime(0, given === undefined);
+  const currentTime = given ?? live;
   const scrollRef = useRef(null);
   const moving = useRef(0); // the running glide (see below)
   const userScrollUntil = useRef(0);
@@ -82,16 +104,16 @@ const LyricsView = ({ lyrics, currentTime, onSeek, className = 'lyrics-scroll', 
     const box = scrollRef.current;
     if (!box) return;
     // the track started over (repeat, seek to 0): go back to the first line and wait there
-    if (activeIndex < 0) { userScrollUntil.current = 0; cancelAnimationFrame(moving.current); box.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (activeIndex < 0) { userScrollUntil.current = 0; cancelAnimationFrame(moving.current); box.scrollTo({ top: 0, behavior: motionOff() ? 'auto' : 'smooth' }); return; }
     if (Date.now() < userScrollUntil.current) return;
     const el = box.querySelector(`[data-index="${activeIndex}"]`);
     if (!el) return;
     const centre = () => el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2;
-    if (scrollMs === undefined) { box.scrollTo({ top: centre(), behavior: 'smooth' }); return; }
+    if (scrollMs === undefined) { box.scrollTo({ top: centre(), behavior: motionOff() ? 'auto' : 'smooth' }); return; }
     // Glide over a set time. The lines grow and shrink during it, so the target is measured every
     // frame; both finish together and the line ends up exactly in the middle.
     cancelAnimationFrame(moving.current);
-    const ms = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : scrollMs;
+    const ms = motionOff() ? 0 : scrollMs;
     const from = box.scrollTop;
     const start = performance.now();
     const step = (now) => {
@@ -103,6 +125,7 @@ const LyricsView = ({ lyrics, currentTime, onSeek, className = 'lyrics-scroll', 
     moving.current = requestAnimationFrame(step);
   }, [activeIndex, scrollMs]);
   useEffect(() => () => cancelAnimationFrame(moving.current), []);
+  const pick = useRef(() => { userScrollUntil.current = 0; }).current; // a line clicked: follow again at once
 
   if (!parsed.lines.length) {
     return <div className="lyrics-empty">{t('No lyrics for this track yet.')}</div>;
@@ -116,19 +139,16 @@ const LyricsView = ({ lyrics, currentTime, onSeek, className = 'lyrics-scroll', 
       onWheel={() => { userScrollUntil.current = Date.now() + 4000; }}
     >
       <div className={`lyrics-lines ${parsed.isSynced ? '' : 'plain'}`}>
-        {parsed.lines.map((line, idx) => (
-          <div
-            key={idx}
-            data-index={idx}
-            className={`lyric ${line.words ? 'has-words' : ''} ${idx === activeIndex ? 'active' : ''} ${parsed.isSynced && idx < activeIndex ? 'past' : ''}`}
-            style={parsed.isSynced && onSeek ? { cursor: 'pointer' } : undefined}
-            onClick={parsed.isSynced && onSeek ? () => { userScrollUntil.current = 0; onSeek(Math.floor(line.time)); } : undefined}
-          >
-            {idx === activeIndex && line.words
-              ? <WordLine line={line} nextTime={parsed.lines[idx + 1]?.time} currentTime={currentTime} playing={playing} />
-              : line.text}
-          </div>
-        ))}
+        {parsed.lines.map((line, idx) => {
+          const active = idx === activeIndex;
+          return (
+            <LyricLine
+              key={idx} line={line} idx={idx} active={active} past={parsed.isSynced && idx < activeIndex} synced={parsed.isSynced}
+              onSeek={onSeek} onPick={pick} playing={playing} nextTime={parsed.lines[idx + 1]?.time}
+              time={active && line.words ? currentTime : 0}
+            />
+          );
+        })}
       </div>
     </div>
   );

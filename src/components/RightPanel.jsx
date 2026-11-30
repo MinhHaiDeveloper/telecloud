@@ -12,7 +12,7 @@ import { useAppearance } from '../utils/appearance';
 import { t } from '../i18n';
 
 const RightPanel = ({
-  currentFile, currentTime, playing = true, onSeek, onHide, floatOpen, onFloatLyrics, signal, eqEnabled, setEqEnabled, onOpenEq,
+  currentFile, playing = true, onSeek, onHide, floatOpen, onFloatLyrics, signal, eqEnabled, setEqEnabled, onOpenEq,
   lyricsCollapsed, onToggleLyrics, onExpandLyrics, onOpenNowPlaying, queueFiles = [], onPlayQueued, onMoveQueued,
 }) => {
   const look = useAppearance();
@@ -50,7 +50,7 @@ const RightPanel = ({
       <div className="lyrics-body">
         <div>
           {currentFile
-            ? <><LyricsView lyrics={currentFile.metadata?.lyrics} currentTime={currentTime} playing={playing} onSeek={onSeek} /><LyricsNote file={currentFile} /></>
+            ? <><LyricsView lyrics={currentFile.metadata?.lyrics} playing={playing} onSeek={onSeek} /><LyricsNote file={currentFile} /></>
             : <div className="lyrics-empty">{t('Lyrics appear here while a track plays.')}</div>}
         </div>
       </div>
