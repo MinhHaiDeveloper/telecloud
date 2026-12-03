@@ -28,6 +28,15 @@ if (fs.existsSync(target)) {
   process.exit(1);
 }
 
+// when and for which channel this copy is built: electron/entitlements.js counts the Supporter features' free dates
+// from it (not from the computer's clock), and opens features still in testing in betas only. Removed again after
+// the build, so a development run doesn't take a build's channel.
+const buildInfo = path.join(ROOT, 'electron', 'buildInfo.json');
+const now = new Date();
+const built = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+fs.writeFileSync(buildInfo, `${JSON.stringify({ built, channel }, null, 2)}\n`);
+process.on('exit', () => { try { fs.rmSync(buildInfo, { force: true }); } catch { /* gone */ } });
+
 const out = path.join(ROOT, build.directories.output);
 fs.rmSync(out, { recursive: true, force: true });
 // native DSD: tc-asio.exe is built from source (it is not in git) and packed next to mpv.exe

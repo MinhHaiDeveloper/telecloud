@@ -40,6 +40,10 @@ release/
 # Last.fm API key for builds (never commit)
 electron/lastfm-key.json
 electron/youtube-key.json
+# written by scripts/release.js for each build (date and channel, for electron/entitlements.js)
+electron/buildInfo.json
+# Supporter licence signing key: never in the repo (scripts/make-license.mjs keeps it in the home folder)
+*.pem
 native/asio/bin/
 native/media/bin/
 native/media/obj/

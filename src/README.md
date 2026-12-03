@@ -52,6 +52,7 @@ src/
 native/asio          tc-asio.exe (native DSD)
 native/media         tc-media.exe (Windows media controls)
 scripts/release.js   build one channel into beta/ or release/
+scripts/make-license.mjs  Supporter licence keys (the private key stays outside the repo)
 ```
 
 ### How the parts connect
@@ -269,6 +270,7 @@ What the arrows carry, in short:
 | `qualityScan.js`, `qualityWorker.js` | Quality check in the background (Settings > Library): what to check and when, the results, the marks |
 | `watcher.js` | Native folder watching, followed by a normal refresh |
 | `updater.js` | Update checks and installation |
+| `entitlements.js` | Which features need a Supporter licence (today none) and whether this copy has one; checks licence keys offline |
 | `logger.js`, `logExport.js` | Log files and the log export |
 | `dataPort.js` | Settings > Library > Your data: export and import of history, playlists, favourites and settings |
 | `credentialManager.js` | Encrypting Telegram credentials with Windows DPAPI |
@@ -562,6 +564,20 @@ When adding a log line, don't log credentials, captions or track names. Paths ar
 - **Import adds, never replaces.** A play already here (same time, title, artist) is skipped; imported plays are marked sent to Last.fm and ListenBrainz. A playlist whose name is taken comes in as "Name (imported)"; each keeps `importedFrom`, so the same export imported twice adds nothing. Settings are applied only when chosen, and keep this computer's folders.
 - **Tracks not here yet.** Their plays keep the path `imported:<other computer's path>` and still count in Stats; their playlist places and favourites wait in `data-pending.json`. `resolvePending()` runs after every library scan, after a restore from TeleCloud and at start: it moves those plays and puts the tracks in their playlists (in their places) and favourites.
 
+### Supporter features (entitlements)
+
+`electron/entitlements.js` is the one place that says which features need a Supporter licence; the plan is in `plans/monetization.md`. Today `FEATURES` is empty, so `has()` is true for everything. A feature goes in as `name: { stable: null }` while it is only in betas, and gets its date when a stable release ships it (`stable: '2027-03-01'`):
+
+- not in a stable release yet: open in betas and in development, absent from stable builds;
+- shipped in a stable release: needs a licence, in betas too;
+- 24 months after that date: free for everyone.
+
+The dates are compared with the day the copy was built, from `electron/buildInfo.json` (`{ built, channel }`, written by `scripts/release.js` for each build and removed after it; not in git), never with the computer's clock. A development run counts as built today, channel `dev`.
+
+A key is `TC1-<payload>.<signature>`: an Ed25519 signature over `{ v, tier, issued, id, name? }`, checked with the public key in the module. No server, no machine id, any number of computers. The optional name shows as "Supporter: name". A key that leaked stops working once its `id` is in `electron/revoked.json` (shipped with the next release). `scripts/make-license.mjs` makes keys: `init` once for the key pair (the private key stays in `%USERPROFILE%\.telecloud-license\`, never in git; the release check refuses `.pem` files and the key's body anywhere tracked), then `--name "…"` for a key, `show <key>` for its id.
+
+IPC: `entitlements:get` → `{ supporter: { name, issued } | null, channel, built, features: { name: { on, stage, freeAt } } }`; `license:set(key)` keeps a good key in `license.json` or answers `{ error: 'format' | 'signature' | 'revoked' }`; `license:clear`; both send `entitlements:changed`. The Microsoft Store add-on is a stub (`storeOwned()` false) until the Store build exists.
+
 ## Data on disk
 
 Everything is in `%APPDATA%\telecloud`.
@@ -583,6 +599,7 @@ Everything is in `%APPDATA%\telecloud`.
 | `artist-images/` | Artist pictures shown in the app, GIFs and `gifs.json` |
 | `youtube-artists.json` | YouTube answers, kept 30 days |
 | `discord-last.json` | The last track played, for the Discord status |
+| `license.json` | A Supporter licence key, when one was entered (never in the data export) |
 | `remote-settings.json` | Remote: on or off, pairing key, display name, paired devices (tokens stored hashed) |
 | `telecloud-sync.json` | Telegram credentials and options |
 | `lastfm.json` | Last.fm account, with the session key encrypted |
@@ -653,7 +670,7 @@ Results are in `quality_checks` in the library database (about 180 bytes a track
 
 Beta installs also receive pre-releases; stable installs only receive releases.
 
-`scripts/release.js` runs `scripts/check-release.mjs` on what it just packed and files nothing if it fails: git must not track `.env`, key files, logs or databases, no key's value may appear in a tracked file, and the installer must not hold `.env`, logs, databases, the plans or test leftovers (the app's own `*-key.json` are packed on purpose and listed). `npm run check:release` runs it alone. `npm run test:bitperfect` plays noise at 16/44.1, 24/96 and 24/192 through mpv as TeleCloud plays it with nothing on, and compares every sample with what went in.
+`scripts/release.js` runs `scripts/check-release.mjs` on what it just packed and files nothing if it fails: git must not track `.env`, key files, logs or databases, no key's value may appear in a tracked file, and the installer must not hold `.env`, logs, databases, the plans, test leftovers, `.pem` files or a `license.json` (the app's own `*-key.json` are packed on purpose and listed). `npm run check:release` runs it alone. `npm run test:bitperfect` plays noise at 16/44.1, 24/96 and 24/192 through mpv as TeleCloud plays it with nothing on, and compares every sample with what went in.
 
 `npm run build:beta` makes **TeleCloud Beta**: its own name, a teal-to-violet icon (`public/icon-beta.*`), `TeleCloud-Beta-Setup-<version>.exe`, and a Beta tag in the app and on remotes (any version with a `-`). It has the same app id as TeleCloud, so installing one replaces the other, and both keep the one library in `%APPDATA%\telecloud`. Stable releases come from their own branch (`release/1.0` for 1.0.x); betas from `main`, numbered above the last release (1.1.0-beta.N after 1.0.0).
 

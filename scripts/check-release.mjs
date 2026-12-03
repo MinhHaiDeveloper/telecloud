@@ -7,6 +7,7 @@
 // The app's own API keys (lastfm-key.json, youtube-key.json) belong in the installer: they are listed, not refused.
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -25,6 +26,7 @@ const PRIVATE = [
   [/(^|\/)logs\//i, 'a log folder'],
   [/music-library\.db$|\.sqlite$/i, 'a library database'],
   [/telecloud-sync\.json$|lastfm\.json$|listenbrainz\.json$/i, 'account settings'],
+  [/\.pem$|(^|\/)license\.json$/i, 'a private key or a licence'],
 ];
 for (const f of tracked) { const hit = PRIVATE.find(([re]) => re.test(f)); if (hit) problems.push(`git tracks ${hit[1]}: ${f}`); }
 
@@ -40,6 +42,11 @@ try {
     if (m) addSecret(m[1]);
   }
 } catch { /* no .env */ }
+// the Supporter licence signing key (scripts/make-license.mjs): its body must never be in git or the installer
+try {
+  const pem = process.env.TELECLOUD_LICENSE_KEY || path.join(os.homedir(), '.telecloud-license', 'supporter-private.pem');
+  addSecret(fs.readFileSync(pem, 'utf8').replace(/-----[^-]+-----|\s/g, ''));
+} catch { /* not on this computer */ }
 if (secrets.size) {
   for (const f of tracked) {
     const p = path.join(ROOT, f);
@@ -65,6 +72,7 @@ if (fs.existsSync(asarPath)) {
     [/^plans\//i, 'the plans'],
     [/scratchpad|(^|\/)test-[^/]*\.js$|\.test\.m?js$/i, 'a test leftover'],
     [/telecloud-sync\.json$|lastfm\.json$|listenbrainz\.json$/i, 'account settings'],
+    [/\.pem$|(^|\/)license\.json$/i, 'a private key or a licence'],
   ];
   for (const f of files) {
     if (f.startsWith('node_modules/')) continue;

@@ -63,6 +63,7 @@ require('./lastfm.js');
 require('./listenbrainz.js');
 require('./artistBio.js');
 require('./updater.js');
+require('./entitlements'); // which features need a Supporter licence (today none)
 
 // File system watcher instance
 let folderWatcher = null;

@@ -41,6 +41,9 @@ const INVOKE_CHANNELS = new Set([
     'artists:targets',
     'artists:pick',
     'artists:stop',
+    'entitlements:get',
+    'license:set',
+    'license:clear',
     'asio:list',
     'asio:probe',
     'player:output',
@@ -192,6 +195,7 @@ const INVOKE_CHANNELS = new Set([
 ]);
 
 const EVENT_CHANNELS = new Set([
+    'entitlements:changed',
     'analysis:progress',
     'player:clip',
     'player:released',
